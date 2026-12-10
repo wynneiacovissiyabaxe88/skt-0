@@ -1,0 +1,27 @@
+name: Distribute sitemap
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  distribute:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build sitemap downloader
+        run: dotnet publish src/Reporter -c Release -o "$RUNNER_TEMP/reporter" --artifacts-path "$RUNNER_TEMP/build"
+      - name: Download current sitemap and all subsitemaps
+        run: dotnet "$RUNNER_TEMP/reporter/Reporter.dll" sitemap "$GITHUB_WORKSPACE"
+      - name: Save and distribute changed sitemap to twenty repositories
+        run: node scripts/distribute.mjs
+        env:
+          REPORT_TOKEN: ${{ secrets.REPORT_TOKEN }}
