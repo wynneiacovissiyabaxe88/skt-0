@@ -25,13 +25,28 @@ jobs:
             zhaowde/rotating-tor-http-proxy
       - name: Wait for proxy connection
         run: |
-          for attempt in $(seq 1 36); do
-            if docker logs report-proxy 2>&1 | grep -q 'Bootstrapped 100%'; then
-              exit 0
+          deadline=$((SECONDS + 180))
+          attempt=0
+          while (( SECONDS < deadline )); do
+            attempt=$((attempt + 1))
+            remaining=$((deadline - SECONDS))
+            request_timeout=$((remaining < 20 ? remaining : 20))
+            echo "Checking proxy HTTPS connectivity; attempt=$attempt"
+            if curl --silent --show-error --fail --noproxy '' \
+              --proxy http://127.0.0.1:3129 \
+              --connect-timeout 10 --max-time "$request_timeout" \
+              --output "$RUNNER_TEMP/proxy-identity.json" \
+              https://check.torproject.org/api/ip; then
+              if python3 -c 'import ipaddress,json,sys; d=json.load(open(sys.argv[1])); ipaddress.ip_address(d["IP"]); print("Proxy HTTPS connection ready: " + json.dumps(d))' "$RUNNER_TEMP/proxy-identity.json"; then
+                exit 0
+              fi
             fi
-            sleep 5
+            remaining=$((deadline - SECONDS))
+            if (( remaining > 0 )); then
+              sleep "$((remaining < 5 ? remaining : 5))"
+            fi
           done
-          echo 'Proxy bootstrap did not finish within three minutes'
+          echo 'Proxy did not complete a valid HTTPS request within three minutes'
           exit 1
       - name: Compare direct and proxy requests
         env:
