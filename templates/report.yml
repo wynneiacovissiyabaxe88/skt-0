@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   report:
-    if: github.event.deleted == false && github.ref != 'refs/heads/part-0100'
+    if: github.event.deleted == false && github.ref != 'refs/heads/part-0010'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

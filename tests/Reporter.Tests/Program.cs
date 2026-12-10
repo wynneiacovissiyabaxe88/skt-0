@@ -31,6 +31,37 @@ try
     catch (HttpRequestException) { }
     Check(File.ReadAllText(Path.Combine(snapshot,"sitemap","index.xml"))==originalIndex,"failed sitemap download preserves previous complete snapshot");
     Check(Directory.GetDirectories(snapshot).Length==1,"failed download removes temporary incomplete snapshot");
+    var a = new string('a',40); var b = new string('b',40);
+    var listing = new Uri("https://sktorrent.eu/torrent/torrents_v2.php?active=0");
+    var listed = $"<a href=\"details.php?name=whatever&amp;id={a}\">A</a><a href=\"details.php?id={a}\">A duplicate</a>";
+    Check(SkTorrent.ParseListing(listed,listing).SequenceEqual(new[] { $"https://sktorrent.eu/torrent/details.php?id={a}" }),"canonical infohash links deduplicated");
+    try { SkTorrent.ParseListing("<html>Login</html>",listing); throw new Exception("Expected invalid listing"); }
+    catch(InvalidDataException) { }
+    var discovery = Path.Combine(root,"discovery"); Directory.CreateDirectory(discovery);
+    using var listingClient = new HttpClient(new ListingHandler(a,b));
+    await SkTorrent.Discover(discovery,listing,listingClient);
+    Check(Enumerable.Range(0,200).SelectMany(n=>Report.SelectUrls(Path.Combine(discovery,"sitemap"),n,200)).Distinct().Count()==2,"sequential listing ignores paginator, deduplicates overlaps and covers 200 partitions");
+    var before=File.ReadAllText(Path.Combine(discovery,"sitemap","sitemap-0001.xml"));
+    using var badClient = new HttpClient(new ListingHandler(a,b,fail:true));
+    try { await SkTorrent.Discover(discovery,listing,badClient); throw new Exception("Expected failed listing"); }
+    catch(HttpRequestException) { }
+    Check(File.ReadAllText(Path.Combine(discovery,"sitemap","sitemap-0001.xml"))==before,"failed listing preserves prior sitemap");
+    using var repeatedClient = new HttpClient(new ListingHandler(a,b,repeat:true));
+    try { await SkTorrent.Discover(discovery,listing,repeatedClient); throw new Exception("Expected repeated-page failure"); }
+    catch(InvalidDataException) { }
+    Check(File.ReadAllText(Path.Combine(discovery,"sitemap","sitemap-0001.xml"))==before,"repeating pages cannot publish truncated catalogue");
+    var detailUrl=$"https://sktorrent.eu/torrent/details.php?id={a}";
+    var goodDetail=new FetchResult(Encoding.UTF8.GetBytes($"<form action='login.php'></form><a href='download.php?id={a}&amp;f=x'>download</a>"),200,"text/html",null);
+    Check(SkTorrent.ValidateDetail(detailUrl,goodDetail).Error is null,"anonymous detail with login form accepted");
+    Check(SkTorrent.ValidateDetail(detailUrl,goodDetail with { Body=Encoding.UTF8.GetBytes("<html>Login</html>") }).Error is not null,"HTTP 200 login-only page rejected");
+    Check(SkTorrent.ValidateDetail(detailUrl.Replace(a,b),goodDetail).Error is not null,"wrong-infohash detail rejected");
+    if(Environment.GetEnvironmentVariable("SKT_FIXTURES") is { } fixtures)
+    {
+        var liveListing=File.ReadAllText(Path.Combine(fixtures,"listing.html"));
+        Check(SkTorrent.ParseListing(liveListing,listing).Length==24,"saved anonymous real listing yields 24 entries");
+        var saved=new FetchResult(File.ReadAllBytes(Path.Combine(fixtures,"detail.html")),200,"text/html",null);
+        Check(SkTorrent.ValidateDetail("https://sktorrent.eu/torrent/details.php?id=80f3fe1d8897808488a39e4257ec39ad43da5404",saved).Error is null,"saved real detail validates");
+    }
     var handler=new Handler(); using var fetch=new CrawlFetcher(()=>handler,TimeSpan.FromMilliseconds(20));
     var result=await fetch.Fetch("https://example.test/ok"); Check(result.Error is null,"HTTP 200 success");
     var failed=await fetch.Fetch("https://example.test/error"); Check(failed.Status==503 && failed.Error!=null,"HTTP failure classified");
@@ -117,5 +148,17 @@ class SitemapHandler:HttpMessageHandler
         {
             Content=new StringContent(index?"<sitemapindex><sitemap><loc>https://example.test/map.xml</loc></sitemap></sitemapindex>":"<urlset><url><loc>https://example.test/page</loc></url></urlset>")
         });
+    }
+}
+
+class ListingHandler(string a,string b,bool fail=false,bool repeat=false):HttpMessageHandler
+{
+    int next;
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+    {
+        if(!request.RequestUri!.Query.EndsWith("page="+next)) throw new Exception("Listing requests not sequential");
+        var page=next++;
+        var text=page==0||repeat?$"<a href='details.php?id={a}'>A</a>":page==1?$"<a href='details.php?id={a}'>A</a><a href='details.php?id={b}'>B</a>":"Nenasli ste co ste hladali";
+        return Task.FromResult(new HttpResponseMessage(fail&&page==1?HttpStatusCode.ServiceUnavailable:HttpStatusCode.OK) { Content=new StringContent(text) });
     }
 }

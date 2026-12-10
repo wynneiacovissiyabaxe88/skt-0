@@ -32,7 +32,7 @@ public sealed class ReportSummary(int partition, int total)
     public string Render(DateTimeOffset start, DateTimeOffset end, long download, long upload)
     {
         var text = new StringBuilder($"# HTML reports: partition {partition}\n\n");
-        text.AppendLine($"Repository: web-{Repository}; branch: part-{Branch:D4}.\n");
+        text.AppendLine($"Repository: skt-{Repository}; branch: part-{Branch:D4}.\n");
         text.AppendLine($"Sitemap main commit: `{SourceCommit}`.\n");
         text.AppendLine("These counts describe this run. Previously successful pages are retained.\n");
         text.AppendLine("| Metric | Value |\n|---|---:|");
@@ -49,7 +49,7 @@ public sealed class ReportSummary(int partition, int total)
             text.AppendLine("| HTTP status / error category | Count |\n|---|---:|");
             foreach(var pair in sorted) text.AppendLine($"| {Escape(pair.Key)} | {pair.Value.Count} |");
             var top = sorted[0];
-            text.AppendLine($"\n## Most frequent error\n\n{Escape(top.Key)} — {top.Value.Count} requests.\n");
+            text.AppendLine($"\n## Most frequent error\n\n{Escape(top.Key)} â€” {top.Value.Count} requests.\n");
             text.AppendLine($"Example URL: <code>{Escape(top.Value.Url)}</code>\n");
             text.AppendLine($"[Stored response and metadata](pages/{Report.Filename(top.Value.Url)})\n");
             text.AppendLine($"Error: <code>{Escape(top.Value.Error)}</code>\n");

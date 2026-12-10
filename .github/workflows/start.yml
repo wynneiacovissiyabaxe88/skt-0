@@ -1,4 +1,4 @@
-name: Distribute sitemap
+name: Build and distribute SKTorrent sitemap
 on:
   workflow_dispatch:
 permissions:
@@ -19,7 +19,7 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Build sitemap downloader
         run: dotnet publish src/Reporter -c Release -o "$RUNNER_TEMP/reporter" --artifacts-path "$RUNNER_TEMP/build"
-      - name: Download current sitemap and all subsitemaps
+      - name: Build sitemap from anonymous listing pages
         run: dotnet "$RUNNER_TEMP/reporter/Reporter.dll" sitemap "$GITHUB_WORKSPACE"
       - name: Save and distribute changed sitemap to twenty repositories
         run: node scripts/distribute.mjs

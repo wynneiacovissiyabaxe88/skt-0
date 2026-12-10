@@ -23,7 +23,7 @@ export async function distribute({ source, directory, remote, env = process.env 
 async function main() {
   const source = process.env.GITHUB_WORKSPACE;
   const owner = process.env.GITHUB_REPOSITORY_OWNER;
-  if (process.env.GITHUB_REPOSITORY !== `${owner}/web-0`) throw new Error('Distribution is only supported in web-0');
+  if (process.env.GITHUB_REPOSITORY !== `${owner}/skt-0`) throw new Error('Distribution is only supported in skt-0');
   const config = JSON.parse(await readFile(join(source, 'config.json'), 'utf8'));
   const env = credentials(process.env.REPORT_TOKEN);
   await identity(source, env);
@@ -34,8 +34,8 @@ async function main() {
     await git(source, ['push', 'origin', 'HEAD:refs/heads/main'], { env });
   }
   for (let n = 1; n <= config.repositories; n++) {
-    console.log(`Distributing sitemap to web-${n}`);
-    await distribute({ source, directory: join(process.env.RUNNER_TEMP, `web-${n}`), remote: `https://github.com/${owner}/web-${n}.git`, env });
+    console.log(`Distributing sitemap to skt-${n}`);
+    await distribute({ source, directory: join(process.env.RUNNER_TEMP, `skt-${n}`), remote: `https://github.com/${owner}/skt-${n}.git`, env });
   }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)

@@ -7,12 +7,12 @@ import { nextBranch, prepare, publish } from '../scripts/chain.mjs';
 import { distribute } from '../scripts/distribute.mjs';
 import { git, identity } from '../scripts/git.mjs';
 
-test('route main through exactly 100 partition branches', () => {
+test('route main through exactly 10 partition branches', () => {
   assert.equal(nextBranch('refs/heads/main'), 1);
-  for (let n=1;n<100;n++) assert.equal(nextBranch(`refs/heads/part-${String(n).padStart(4,'0')}`), n+1);
-  assert.equal(nextBranch('refs/heads/part-0100'), null);
+  for (let n=1;n<10;n++) assert.equal(nextBranch(`refs/heads/part-${String(n).padStart(4,'0')}`), n+1);
+  assert.equal(nextBranch('refs/heads/part-0010'), null);
   assert.throws(()=>nextBranch('refs/heads/part-0000'));
-  assert.throws(()=>nextBranch('refs/heads/part-0101'));
+  assert.throws(()=>nextBranch('refs/heads/part-0011'));
   assert.throws(()=>nextBranch('refs/heads/other'));
 });
 test('real Git: one result branch per push, merge updated main, unchanged sitemap does not push', async () => {
@@ -21,7 +21,7 @@ test('real Git: one result branch per push, merge updated main, unchanged sitema
   await mkdir(remote); await mkdir(seed); await mkdir(join(source,'sitemap'),{recursive:true});
   await git(remote,['init','--bare','--initial-branch=main']);
   await git(seed,['init','--initial-branch=main']); await identity(seed);
-  await writeFile(join(seed,'config.json'),' {"repositories":20,"branches":100}\n');
+  await writeFile(join(seed,'config.json'),' {"repositories":20,"branches":10}\n');
   await git(seed,['add','.']); await git(seed,['commit','-m','Initial code']);
   await git(seed,['remote','add','origin',remote]); await git(seed,['push','origin','main']);
   await writeFile(join(source,'sitemap','map.xml'),'<urlset>first</urlset>');

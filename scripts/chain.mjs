@@ -3,7 +3,7 @@ import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { git, credentials, identity } from './git.mjs';
 
-export function nextBranch(ref, count = 100) {
+export function nextBranch(ref, count = 10) {
   if (ref === 'refs/heads/main') return 1;
   const match = /^refs\/heads\/part-(\d{4})$/.exec(ref);
   if (!match) throw new Error(`Unexpected source ref: ${ref}`);
@@ -49,8 +49,8 @@ async function main() {
     return;
   }
   if (command !== 'prepare') throw new Error('Expected prepare or publish');
-  const match = /^[^/]+\/web-([1-9]\d*)$/.exec(process.env.GITHUB_REPOSITORY ?? '');
-  if (!match) throw new Error('Expected a web-N repository');
+  const match = /^[^/]+\/skt-([1-9]\d*)$/.exec(process.env.GITHUB_REPOSITORY ?? '');
+  if (!match) throw new Error('Expected a skt-N repository');
   const config = JSON.parse(await readFile('config.json', 'utf8'));
   const branch = nextBranch(process.env.GITHUB_REF, config.branches);
   if (branch === null) return;
