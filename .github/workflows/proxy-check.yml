@@ -1,0 +1,44 @@
+name: Check proxy connectivity
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            src
+            tests/ProxyProbe
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build comparison client
+        run: dotnet publish tests/ProxyProbe -c Release -o "$RUNNER_TEMP/probe" --artifacts-path "$RUNNER_TEMP/build"
+      - name: Start proxy
+        run: |
+          docker run -d --name report-proxy -p 127.0.0.1:3129:3128 \
+            -e TOR_EXIT_COUNTRY=cz -e TOR_INSTANCES=1 -e TOR_REBUILD_INTERVAL=1800 \
+            zhaowde/rotating-tor-http-proxy
+      - name: Wait for proxy connection
+        run: |
+          for attempt in $(seq 1 36); do
+            if docker logs report-proxy 2>&1 | grep -q 'Bootstrapped 100%'; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo 'Proxy bootstrap did not finish within three minutes'
+          exit 1
+      - name: Compare direct and proxy requests
+        env:
+          PROXY_URL: http://127.0.0.1:3129
+        run: dotnet "$RUNNER_TEMP/probe/ProxyProbe.dll"
+      - name: Proxy diagnostics and cleanup
+        if: always()
+        run: |
+          docker logs --tail 60 report-proxy || true
+          docker rm -f report-proxy || true
