@@ -9,6 +9,26 @@ Directory.CreateDirectory(root);
 try
 {
     void Check(bool value,string name) { if(!value) throw new Exception(name); Console.WriteLine("PASS "+name); }
+    var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+    listener.Start();
+    try
+    {
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var incoming = Task.Run(async () => {
+            using var connection = await listener.AcceptTcpClientAsync();
+            await using var stream = connection.GetStream();
+            using var reader = new StreamReader(stream, leaveOpen:true);
+            var first = await reader.ReadLineAsync();
+            while (!string.IsNullOrEmpty(await reader.ReadLineAsync())) { }
+            await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"));
+            return first;
+        });
+        using var proxyHandler = CrawlTransport.CreateHandler(new CrawlStatisticsFeature(), $"http://127.0.0.1:{port}");
+        using var client = new HttpClient(proxyHandler) { Timeout = TimeSpan.FromSeconds(5) };
+        Check(await client.GetStringAsync("http://proxy-test.invalid/example") == "ok", "configured proxy transports HTTP without resolving origin locally");
+        Check((await incoming.WaitAsync(TimeSpan.FromSeconds(5))) == "GET http://proxy-test.invalid/example HTTP/1.1", "proxy receives the original absolute request URL");
+    }
+    finally { listener.Stop(); }
     var url="https://www.csfd.cz/film/1/";
     Check(Report.Partition(url,1000)==848,"SHA256 big-endian partition compatibility");
     File.WriteAllText(Path.Combine(root,"index.xml"),"<sitemapindex><sitemap><loc>https://host/map.xml</loc></sitemap></sitemapindex>");
