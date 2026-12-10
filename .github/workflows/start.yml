@@ -21,7 +21,7 @@ jobs:
         run: dotnet publish src/Reporter -c Release -o "$RUNNER_TEMP/reporter" --artifacts-path "$RUNNER_TEMP/build"
       - name: Build sitemap from anonymous listing pages
         run: dotnet "$RUNNER_TEMP/reporter/Reporter.dll" sitemap "$GITHUB_WORKSPACE"
-      - name: Save and distribute changed sitemap to twenty repositories
+      - name: Save and distribute changed sitemap to configured repositories
         run: node scripts/distribute.mjs
         env:
           REPORT_TOKEN: ${{ secrets.REPORT_TOKEN }}
