@@ -132,6 +132,17 @@ try
     Sitemap(assigned);
     await Report.Run(run,1,1,"main-c",Ok,new());
     Check(Report.ReadMetadata(page)!.RemovedFromSitemapAt==null && attempts.Count==0,"reappearing URL clears removal marker without refetching success");
+    var stale = Report.ReadMetadata(page)! with { AttemptedAt = DateTimeOffset.UtcNow.AddDays(-8) };
+    await Report.UpdateMetadata(page,stale);
+    attempts.Clear();
+    await Report.Run(run,1,1,"refresh-failure",Fail,new());
+    Check(attempts.Count==1,"only response older than seven days is refreshed");
+    Check(Report.ReadMetadata(page)!.Success && Report.ReadMetadata(page)!.AttemptedAt==stale.AttemptedAt,"failed refresh retains last successful response timestamp");
+    Check(Report.ReadMetadata(page)!.LastAttemptError!=null,"failed refresh records last attempt separately");
+    Check(File.ReadAllBytes(page).SkipWhile(b=>b!=(byte)'\n').Skip(1).SequenceEqual(body),"failed refresh preserves exact successful HTML");
+    attempts.Clear();
+    await Report.Run(run,1,1,"refresh-success",Ok,new());
+    Check(attempts.Count==1 && Report.ReadMetadata(page)!.AttemptedAt>stale.AttemptedAt,"next successful refresh replaces stale response");
     Sitemap();
     var empty = await Report.Run(run,1,1,"main-d",Ok,new());
     Check(empty.Removed==4 && File.ReadAllText(Path.Combine(run,"README.md")).Contains("| Assigned URLs | 0 |"),"empty partition still records a completed run");

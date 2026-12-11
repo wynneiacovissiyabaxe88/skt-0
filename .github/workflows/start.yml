@@ -1,6 +1,11 @@
 name: Build and distribute SKTorrent sitemap
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "47 1 * * *"
+concurrency:
+  group: daily-sitemap
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:

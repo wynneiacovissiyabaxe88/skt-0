@@ -1,6 +1,11 @@
 name: Export catalogue to release
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "47 21 * * *"
+concurrency:
+  group: catalogue-export
+  cancel-in-progress: false
 permissions:
   contents: write
 jobs:
