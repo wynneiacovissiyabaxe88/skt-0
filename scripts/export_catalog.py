@@ -86,7 +86,10 @@ def skt(m,s):
     if VIDEO.search(name):files.append({'path':name,**({'size_label':clean(cells[1])} if len(cells)>1 else {})})
  match=re.search(r'[?&]id=([0-9a-f]{40})',m['url'],re.I)
  if not match:raise ValueError('Invalid torrent hash')
- return dict(id=match[1].lower(),url=m['url'],title=title,added=date[1].strip(),category=int(cat[1]),csfd_ids=primary,other_csfd_ids=[x for x in links if x not in primary],files=files,observed_at=m.get('attemptedAt'))
+ peers=re.search(r'Seed\s*:\s*([\d\s,]+)\s*,\s*Leech\s*:\s*([\d\s,]+)',clean(s),re.I)
+ seeds=int(re.sub(r'\D','',peers[1])) if peers else None
+ leeches=int(re.sub(r'\D','',peers[2])) if peers else None
+ return dict(seeds=seeds,leeches=leeches,id=match[1].lower(),url=m['url'],title=title,added=date[1].strip(),category=int(cat[1]),csfd_ids=primary,other_csfd_ids=[x for x in links if x not in primary],files=files,observed_at=m.get('attemptedAt'))
 def export(owner,repository,branches,output,source,local=None):
  output.mkdir(parents=True,exist_ok=True);target=output/(repository+'.jsonl.gz');summary=dict(schema=SCHEMA,source=source,repository=f'{owner}/{repository}',exported=0,failed=0,removed=0,excluded=0,invalid=0,repaired_text=0,issues=[],branches=[])
  token=os.environ.get('REPORT_TOKEN')
