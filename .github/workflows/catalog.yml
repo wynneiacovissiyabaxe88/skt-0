@@ -19,8 +19,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout: config.json
+          sparse-checkout: |
+            config.json
+            scripts/
           sparse-checkout-cone-mode: false
+      - name: Verify catalogue file indices
+        run: python3 -m unittest discover -s scripts/tests
       - id: matrix
         run: |
           python3 - <<'PY'
