@@ -24,7 +24,7 @@ def metadata(raw):
  m=json.loads(first[len(prefix):].rstrip()[:-3])
  if m.get('removedFromSitemapAt'):return m,None,'removed'
  if not m.get('success') or not 200<=int(m.get('status') or 0)<300 or not body.strip():return m,None,'failed'
- return m,body.decode('utf-8-sig'),'exported'
+ return m,body.decode('utf-8-sig',errors='replace'),'exported'
 def csfd(m,s):
  url=m['url'];cid=film_id(url)
  if not cid:return None
@@ -88,7 +88,7 @@ def skt(m,s):
  if not match:raise ValueError('Invalid torrent hash')
  return dict(id=match[1].lower(),url=m['url'],title=title,added=date[1].strip(),category=int(cat[1]),csfd_ids=primary,other_csfd_ids=[x for x in links if x not in primary],files=files,observed_at=m.get('attemptedAt'))
 def export(owner,repository,branches,output,source,local=None):
- output.mkdir(parents=True,exist_ok=True);target=output/(repository+'.jsonl.gz');summary=dict(schema=SCHEMA,source=source,repository=f'{owner}/{repository}',exported=0,failed=0,removed=0,excluded=0,branches=[])
+ output.mkdir(parents=True,exist_ok=True);target=output/(repository+'.jsonl.gz');summary=dict(schema=SCHEMA,source=source,repository=f'{owner}/{repository}',exported=0,failed=0,removed=0,excluded=0,invalid=0,repaired_text=0,issues=[],branches=[])
  token=os.environ.get('REPORT_TOKEN')
  if token:os.environ.update(GIT_CONFIG_COUNT='1',GIT_CONFIG_KEY_0='http.https://github.com/.extraheader',GIT_CONFIG_VALUE_0='AUTHORIZATION: basic '+base64.b64encode(('x-access-token:'+token).encode()).decode())
  os.environ['GIT_TERMINAL_PROMPT']='0'
@@ -102,16 +102,20 @@ def export(owner,repository,branches,output,source,local=None):
   summary['missing_branches']=[b for b in expected if b not in heads]
   with gzip.open(target,'wt',encoding='utf-8',compresslevel=6,newline='\n') as out:
    for branch,commit in heads.items():
-    counts=dict(branch=branch,commit=commit,exported=0,failed=0,removed=0,excluded=0)
+    counts=dict(branch=branch,commit=commit,exported=0,failed=0,removed=0,excluded=0,invalid=0,repaired_text=0)
     for name,raw in read_pages(directory,commit):
      try:
       m,s,status=metadata(raw);row=(csfd if source=='csfd' else skt)(m,s) if s else None
       if status=='exported' and row is None:status='excluded'
-      if row:out.write(json.dumps(row,ensure_ascii=False,separators=(',',':'))+'\n')
+      if row:
+       if '\ufffd' in s:row['text_repaired']=True;counts['repaired_text']+=1
+       out.write(json.dumps(row,ensure_ascii=False,separators=(',',':'))+'\n')
       counts[status]+=1
-     except Exception as e:raise ValueError(f'{repository}/{branch}/{name}: {e}') from e
+     except (ValueError,UnicodeError) as e:
+      counts['invalid']+=1
+      if len(summary['issues'])<30:summary['issues'].append({'branch':branch,'path':name,'error':str(e)[:200]})
     summary['branches'].append(counts)
-    for k in ['exported','failed','removed','excluded']:summary[k]+=counts[k]
+    for k in ['exported','failed','removed','excluded','invalid','repaired_text']:summary[k]+=counts[k]
     print(json.dumps(counts),flush=True)
  summary.update(bytes=target.stat().st_size,sha256=hashlib.file_digest(target.open('rb'),'sha256').hexdigest())
  (output/(repository+'.manifest.json')).write_text(json.dumps(summary,indent=2)+'\n',encoding='utf-8')
