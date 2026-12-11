@@ -48,4 +48,11 @@ test('real Git: one result branch per push, merge updated main, unchanged sitema
   await publish({directory:repeat,target:'part-0001'});
   assert.equal(await git(remote,['show','main:sitemap/map.xml'],{capture:true}),'<urlset>changed</urlset>');
   assert.equal(await git(remote,['show','part-0001:README.md'],{capture:true}),'second report');
+  await mkdir(join(source,'templates'),{recursive:true});
+  await writeFile(join(source,'templates','report.yml'),'name: daily-report\n');
+  assert.equal(await distribute({source,directory:join(root,'daily1'),remote,cycle:'day-1'}),true);
+  assert.equal(await distribute({source,directory:join(root,'daily1repeat'),remote,cycle:'day-1'}),false);
+  assert.equal(await distribute({source,directory:join(root,'daily2'),remote,cycle:'day-2'}),true);
+  assert.equal(JSON.parse(await git(remote,['show','main:.report-cycle.json'],{capture:true})).id,'day-2');
+  assert.equal(await git(remote,['show','main:.github/workflows/report.yml'],{capture:true}),'name: daily-report');
 });
