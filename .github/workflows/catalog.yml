@@ -1,0 +1,86 @@
+name: Export catalogue to release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      repositories: ${{ steps.matrix.outputs.repositories }}
+      branches: ${{ steps.matrix.outputs.branches }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: config.json
+          sparse-checkout-cone-mode: false
+      - id: matrix
+        run: |
+          python3 - <<'PY'
+          import json, os
+          config = json.load(open('config.json'))
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('repositories=' + json.dumps([f'skt-{i}' for i in range(1, config['repositories'] + 1)]), file=output)
+              print('branches=' + str(config['branches']), file=output)
+          PY
+      - name: Prepare draft release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="catalog-v1-${GITHUB_RUN_ID}"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Catalogue v1 $GITHUB_RUN_ID" --notes "Schema v1 gzip JSONL catalogue. Stored HTML only. Failed, removed and out-of-scope pages are excluded. Manifest files record missing branches, counts, source commits and SHA256."
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+  export:
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        repository: ${{ fromJSON(needs.prepare.outputs.repositories) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/
+          sparse-checkout-cone-mode: false
+      - name: Extract catalogue from stored HTML
+        env:
+          REPORT_TOKEN: ${{ secrets.REPORT_TOKEN }}
+          SOURCE_OWNER: ${{ github.repository_owner }}
+          SOURCE_REPOSITORY: ${{ matrix.repository }}
+          BRANCHES: ${{ needs.prepare.outputs.branches }}
+        run: python3 scripts/export_catalog.py --source skt --owner "$SOURCE_OWNER" --repository "$SOURCE_REPOSITORY" --branches "$BRANCHES" --output "$RUNNER_TEMP/export"
+      - name: Upload catalogue and provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/export/"* --repo "$GITHUB_REPOSITORY" --clobber
+  publish:
+    needs: [prepare, export]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all files and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          REPOSITORIES: ${{ needs.prepare.outputs.repositories }}
+        run: |
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets > "$RUNNER_TEMP/assets.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          assets = json.loads((Path(os.environ['RUNNER_TEMP']) / 'assets.json').read_text())['assets']
+          actual = {asset['name'] for asset in assets if asset['size'] > 0}
+          expected = {repo + suffix for repo in json.loads(os.environ['REPOSITORIES']) for suffix in ('.jsonl.gz', '.manifest.json')}
+          missing = expected - actual
+          if missing:
+              raise SystemExit('Missing or empty assets: ' + ', '.join(sorted(missing)))
+          PY
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
